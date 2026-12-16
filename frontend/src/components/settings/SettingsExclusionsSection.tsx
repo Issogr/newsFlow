@@ -88,12 +88,12 @@ const SettingsExclusionsSection = ({
       : [...current, sourceId]);
   };
 
-  const renderCustomSourceActions = (source: NewsSource) => editingSourceId === source.id ? null : (
+  const renderCustomSourceActions = (source: NewsSource) => (
     <>
       <button
         type="button"
         onClick={() => onStartEditSource(source)}
-        disabled={saving}
+        disabled={saving || editingSourceId === source.id}
         className="ui-icon-button"
         aria-label={t('editSource')}
         title={t('editSource')}
@@ -133,7 +133,8 @@ const SettingsExclusionsSection = ({
             || String(left.label || left.name).localeCompare(String(right.label || right.name), undefined, { sensitivity: 'base' })
           ));
           const hasSubSources = subSources.length > 1;
-          const isExpanded = isShown && expandedSourceIds.includes(source.id);
+          const canExpand = isShown || subSources.some((subSource) => customSourcesById.has(subSource.id));
+          const isExpanded = hasSubSources && canExpand && expandedSourceIds.includes(source.id);
           const rowCustomSource = customSourcesById.get(source.id)
             || (subSources.length === 1 ? customSourcesById.get(subSources[0].id) : undefined);
           const editingSource = customSourcesById.get(editingSourceId);
@@ -162,8 +163,8 @@ const SettingsExclusionsSection = ({
                   aria-pressed={isShown}
                   className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-60 ${isShown ? 'border-sky-200 bg-sky-50 text-sky-950' : 'border-line bg-surface text-ink-subtle hover:bg-hover-soft'}`}
                 >
-                  <SourceIcon source={source} className="h-8 w-8" />
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{source.name}</span>
+                  <SourceIcon source={rowCustomSource || source} className="h-8 w-8" />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{rowCustomSource?.name || source.name}</span>
                   <span className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${isShown ? 'bg-sky-600 text-white' : 'bg-surface-inset text-transparent'}`} aria-hidden="true">
                     <Check className="h-3.5 w-3.5" />
                   </span>
@@ -173,7 +174,7 @@ const SettingsExclusionsSection = ({
                   <button
                     type="button"
                     onClick={() => toggleExpanded(source.id)}
-                    disabled={saving || !isShown}
+                    disabled={saving || !canExpand}
                     aria-expanded={isExpanded}
                     aria-label={t(isExpanded ? 'collapseSourceFeeds' : 'expandSourceFeeds', { name: source.name })}
                     className="ui-icon-button"
@@ -233,7 +234,7 @@ const SettingsExclusionsSection = ({
               {isExpanded ? (
                 <div className="mt-3 grid gap-2 pl-3">
                   {subSources.map((subSource) => {
-                    const isSubSourceShown = !excludedSubSourceIds.includes(subSource.id);
+                    const isSubSourceShown = isShown && !excludedSubSourceIds.includes(subSource.id);
                     const subSourceName = subSource.label || subSource.name;
                     const visibleSubSourceCount = subSources.filter((item) => !excludedSubSourceIds.includes(item.id)).length;
                     const customSource = customSourcesById.get(subSource.id);
@@ -242,7 +243,7 @@ const SettingsExclusionsSection = ({
                       <div key={subSource.id} className="flex min-w-0 items-center gap-2">
                         <button
                           type="button"
-                          disabled={saving}
+                          disabled={saving || !isShown}
                           onClick={() => {
                             if (isSubSourceShown && visibleSubSourceCount === 1) {
                               sourceButtonRefs.current.get(source.id)?.focus();

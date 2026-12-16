@@ -156,14 +156,16 @@ describe('SettingsPanel', () => {
   });
 
   test('uses the existing save or discard reminder for a staged custom source removal', () => {
+    const source = { id: 'custom-1', name: 'Personal RSS', url: 'https://example.com/feed.xml', language: 'en' };
     const { onClose } = renderPanel({
-      currentUser: createTestCurrentUser({
-        customSources: [{ id: 'custom-1', name: 'Personal RSS', url: 'https://example.com/feed.xml', language: 'en' }]
-      })
+      currentUser: createTestCurrentUser({ customSources: [source] }),
+      availableSources: [{ id: 'example.com', name: source.name, subSources: [source] }]
     });
 
+    fireEvent.click(screen.getByRole('button', { name: 'Edit source' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
 
+    expect(screen.queryByText(source.name)).not.toBeInTheDocument();
     expect(deleteUserSource).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
@@ -172,6 +174,47 @@ describe('SettingsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(deleteUserSource).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('removes the only custom feed from a hidden publisher without enabling its built-in feed', async () => {
+    const source = { id: 'custom-1', name: 'Personal RSS', url: 'https://example.com/feed.xml' };
+    const { onClose } = renderPanel({
+      currentUser: createTestCurrentUser({ customSources: [source], settings: { excludedSourceIds: ['example.com'] } }),
+      availableSources: [{ id: 'example.com', name: 'Example', subSources: [{ id: 'built-in', name: 'News' }, source] }]
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose feeds from Example' }));
+    expect(screen.getByRole('button', { name: 'News', pressed: false })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.getByRole('button', { name: 'Example' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(deleteUserSource).toHaveBeenCalledExactlyOnceWith(source.id);
+    expect(updateUserSettings).not.toHaveBeenCalled();
+  });
+
+  test.each([false, true])('removes the last custom feed on Save (starts grouped: %s)', async (grouped) => {
+    const sources = [{ id: 'custom-1', name: 'Sports', url: 'https://example.com/sports' }];
+    if (grouped) sources.unshift({ id: 'custom-2', name: 'Local', url: 'https://example.com/local' });
+    const { patchSession } = renderPanel({
+      currentUser: createTestCurrentUser({ customSources: sources }),
+      availableSources: [{ id: 'example.com', name: 'Example', subSources: sources }]
+    });
+
+    if (grouped) {
+      fireEvent.click(screen.getByRole('button', { name: 'Choose feeds from Example' }));
+      fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+    }
+    expect(screen.getByRole('button', { name: 'Sports' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.getByText('0 of 0')).toBeInTheDocument();
+    expect(deleteUserSource).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(patchSession).toHaveBeenLastCalledWith(expect.objectContaining({ customSources: [] })));
+    expect(deleteUserSource.mock.calls).toEqual(sources.map(({ id }) => [id]));
   });
 
   test('returns focus to settings when saving from the reminder fails', async () => {
