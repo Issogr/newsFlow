@@ -65,7 +65,10 @@ function resolveCustomSourceGroup(sourceId: string, userId: string | null, custo
 
 function getResolvedSourceAliases(sourceId: string, sourceName: string | null, userId: string | null, customSourceGroups: Map<string, SourceGroup> | null = null) {
   const configuredAliases = getSourceAliases(sourceId, sourceName || '');
-  const customSourceGroup = resolveCustomSourceGroup(sourceId, userId, customSourceGroups);
+  // ID-only filters expand publishers, not individual feeds. Article deduplication still spans siblings.
+  const customSourceGroup = sourceName === null
+    ? getCustomSourceGroups(userId, customSourceGroups).get(sourceId)
+    : resolveCustomSourceGroup(sourceId, userId, customSourceGroups);
 
   if (!customSourceGroup) {
     return configuredAliases;

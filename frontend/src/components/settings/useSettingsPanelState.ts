@@ -380,15 +380,13 @@ const useSettingsPanelState = ({ currentUser, availableSources, patchSession }: 
     }
 
     setSourceError(null);
-    await runSavingAction(async () => {
-      let nextCustomSources = customSources;
-      for (const url of pendingUrls) {
-        const response = await addUserSource({ url });
-        nextCustomSources = [response.source, ...nextCustomSources];
-        addedUrls.push(url);
-        syncCustomSourcesState(nextCustomSources);
-      }
-    }, { globalError: false, onError: setSourceError });
+    let nextCustomSources = customSources;
+    await Promise.all(pendingUrls.map((url) => runSavingAction(async () => {
+      const { source } = await addUserSource({ url });
+      nextCustomSources = [source, ...nextCustomSources];
+      addedUrls.push(url);
+      syncCustomSourcesState(nextCustomSources);
+    }, { globalError: false, onError: setSourceError })));
 
     return addedUrls;
   }, [customSources, runSavingAction, syncCustomSourcesState]);

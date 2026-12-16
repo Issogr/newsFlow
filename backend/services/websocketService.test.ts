@@ -236,7 +236,7 @@ describe('websocketService', () => {
     });
   });
 
-  test('matches private custom-source updates against domain source filters', () => {
+  test('matches a publisher filter even when a sibling custom feed is excluded', () => {
     const socket = createSocket('socket-1', { auth: { token: 'token-1' }, headers: {} });
     socket.data.userId = 'user-1';
     databaseMock.listUserSources.mockReturnValue([
@@ -247,11 +247,12 @@ describe('websocketService', () => {
         language: 'en',
         userId: 'user-1',
         isActive: true
-      }
+      },
+      { id: 'custom-feed-2', name: 'Weekly Example', url: 'https://feeds.example.com/weekly.xml', userId: 'user-1' }
     ]);
 
     ioMock.connectionHandler!(socket);
-    socket.handlers['subscribe:filters']({ sourceIds: ['example.com'] });
+    socket.handlers['subscribe:filters']({ sourceIds: ['example.com'], excludedSourceIds: ['custom-feed-2'] });
 
     websocketService.broadcastNewsUpdate([
       {
@@ -259,6 +260,11 @@ describe('websocketService', () => {
         ownerUserId: 'user-1',
         topics: ['Economia'],
         items: [{ sourceId: 'custom-feed-1', source: 'Daily Example' }]
+      },
+      {
+        id: 'group-2',
+        ownerUserId: 'user-1',
+        items: [{ sourceId: 'example.com', rawSourceId: 'custom-feed-2' }]
       }
     ]);
 

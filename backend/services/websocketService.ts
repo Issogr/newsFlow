@@ -481,7 +481,9 @@ function addSourceAliasIds(sourceIds: Set<string>, rawSourceIds: Set<string>, it
     }
 
     sourceIds.add(group.id);
-    group.memberIds.forEach((memberId: string) => sourceIds.add(memberId));
+    if (group.memberIds.has(rawSourceId)) {
+      sourceIds.add(rawSourceId);
+    }
   });
 }
 

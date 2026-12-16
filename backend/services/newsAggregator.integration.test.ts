@@ -192,6 +192,39 @@ test('read-later writes reject oversized batches without saving only part', asyn
   expect(database.getReadLaterArticleIdSet('reader', ids).size).toBe(0);
 });
 
+test('keeps refreshing a publisher when a broken custom feed is hidden and in backoff', async () => {
+  const news = (await import('./newsAggregator')).default;
+  const parser = (await import('./rssParser')).default;
+  const now = new Date().toISOString();
+  database.createUser({ id: 'reader', username: 'reader', createdAt: now, updatedAt: now });
+  for (const id of ['broken', 'healthy']) {
+    database.createUserSource({
+      id, userId: 'reader', name: `Il Sole 24 Ore - ${id}`, url: `https://www.ilsole24ore.com/rss/${id}.xml`,
+      isActive: true, createdAt: now, updatedAt: now
+    });
+  }
+  database.upsertArticles([article('old-story', { ownerUserId: 'reader', sourceId: 'broken', source: 'Il Sole 24 Ore - broken' })]);
+  vi.mocked(grouper.isAiStoryGroupingAvailable).mockReturnValue(false);
+  try {
+    for (const edition of ['First', 'Second']) {
+      fetchFixture.mockImplementation(async (url: string) => ({
+        data: url.endsWith('/broken.xml') ? '<html>Unavailable</html>'
+          : `<rss version="2.0"><channel><item><title>${edition}</title></item></channel></rss>`
+      }));
+      expect(await news.refreshUserSources('reader')).toMatchObject({ insertedCount: 1 });
+      parser.shutdown();
+    }
+    expect(fetchFixture.mock.calls.filter(([url]) => url.endsWith('/broken.xml'))).toHaveLength(1);
+    const feed = await query.getNewsFeed({ sourceIds: ['ilsole24ore.com'] }, {
+      userId: 'reader', excludedSourceIds: ['broken']
+    });
+    expect(feed.items.flatMap((group) => group.items.map((item) => item.title)).sort()).toEqual(['First', 'Second']);
+  } finally {
+    fetchFixture.mockReset();
+    parser.shutdown();
+  }
+});
+
 test('shared linkless RSS entries keep their own identity, publication time, and saved text', async () => {
   const parser = (await import('./rssParser')).default;
   const url = 'https://fixture.example/bulletins';

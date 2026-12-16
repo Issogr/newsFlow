@@ -130,6 +130,28 @@ describe('SettingsPanel', () => {
     expect(screen.queryByRole('button', { name: 'Deselect Example Feed' })).not.toBeInTheDocument();
   });
 
+  test('adds a healthy feed while the first feed is pending and leaves only the failed feed selected for retry', async () => {
+    const broken = { title: 'Broken', url: 'https://example.com/broken.xml' };
+    const healthy = { id: 'healthy', name: 'Healthy', url: 'https://example.com/healthy.xml' };
+    const pending = Promise.withResolvers<never>();
+    discoverRssFeeds.mockResolvedValue({ feeds: [broken, { title: healthy.name, url: healthy.url }] });
+    addUserSource.mockReturnValueOnce(pending.promise).mockResolvedValueOnce({ source: healthy });
+    const { patchSession } = renderPanel({ view: 'feedNews' });
+
+    fireEvent.change(screen.getByLabelText('Website URL'), { target: { value: 'https://example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find RSS feeds' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Select Broken' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select Healthy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add selected (2)' }));
+
+    await waitFor(() => expect(patchSession).toHaveBeenCalledWith({ customSources: [healthy] }));
+    pending.reject(new Error('Invalid RSS feed'));
+    expect(await screen.findByText('Invalid RSS feed')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Deselect Broken' })).toBeEnabled();
+    expect(screen.queryByText(healthy.url)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add selected (1)' })).toBeEnabled();
+  });
+
   test('reports when a website does not publish discoverable feeds', async () => {
     discoverRssFeeds.mockResolvedValue({ feeds: [] });
     renderPanel({ view: 'feedNews' });
